@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Andrew Games - 3D Cycle Chase Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            touch-action: none; 
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            perspective: 1200px;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            background: #f2eeee;
+            max-width: 100%;
+            max-height: 90vh;
+            border-radius: 12px;
+            transform: rotateX(1deg);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .ui-panel {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 50;
+        }
+        .ui-panel > * { pointer-events: auto; }
+        
+        .btn-control {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        
+        #menu-overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at center, rgba(15,23,42,0.95) 0%, rgba(0,0,0,0.98) 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            z-index: 100;
+            color: white;
+            backdrop-filter: blur(20px);
+            overflow-y: auto;
+            padding: 40px 20px;
+        }
+        .hidden { display: none !important; }
+
+        .char-preview {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            background: rgba(255,255,255,0.05);
+            border: 2px solid transparent;
+        }
+        .char-preview.active { border-color: #fbbf24; background: rgba(251,191,36,0.1); }
+
+        .veh-btn {
+            flex: 1;
+            padding: 10px 5px;
+            border-radius: 10px;
+            font-size: 9px;
+            font-weight: 800;
+            text-transform: uppercase;
+            border: 2px solid rgba(255,255,255,0.05);
+            background: rgba(255,255,255,0.03);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            color: rgba(255,255,255,0.6);
+        }
+        .veh-btn.active { border-color: #fbbf24; background: rgba(251,191,36,0.15); color: #fbbf24; }
+
+        #unlock-toast {
+            position: absolute;
+            top: 20px;
+            background: #fbbf24;
+            color: black;
+            padding: 10px 20px;
+            border-radius: 50px;
+            font-weight: 900;
+            font-size: 12px;
+            transform: translateY(-200px);
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 200;
+        }
+        #unlock-toast.show { transform: translateY(0); }
+        
+        .diff-btn {
+            flex: 1;
+            padding: 8px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 800;
+            border: 2px solid rgba(255,255,255,0.05);
+            background: rgba(255,255,255,0.03);
+        }
+        .diff-btn.active[data-diff="easy"] { border-color: #22c55e; color: #22c55e; }
+        .diff-btn.active[data-diff="pro"] { border-color: #fbbf24; color: #fbbf24; }
+        .diff-btn.active[data-diff="legend"] { border-color: #ef4444; color: #ef4444; }
+
+        #touch-zone {
+            position: absolute;
+            inset: 0;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="unlock-toast">NEW REGION UNLOCKED!</div>
+    
+    <div id="touch-zone"></div>
+
+    <div class="ui-panel">
+        <div class="flex flex-col gap-2">
+            <div class="bg-black/60 backdrop-blur-md border border-white/10 text-white px-4 py-2 rounded-xl">
+                <div class="text-[9px] uppercase tracking-widest opacity-60">Score</div>
+                <div class="text-xl font-black tabular-nums" id="score">0</div>
+            </div>
+            
+            <div class="flex gap-2">
+                <div class="bg-amber-500 text-black px-3 py-1 rounded-lg font-black text-[9px] flex items-center gap-1 shadow-lg">
+                    <i class="fa-solid fa-location-dot"></i> <span id="level-name">IKEJA</span>
+                </div>
+                <div class="bg-red-500/20 text-red-500 border border-red-500/30 px-3 py-1 rounded-lg font-black text-[9px] flex items-center gap-1 shadow-lg">
+                    <i class="fa-solid fa-heart"></i> <span id="life-count">1</span>
+                </div>
+            </div>
+        </div>
+        
+        <div>
+            <button class="btn-control" id="settings-btn">
+                <i class="fa-solid fa-gear"></i>
+            </button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="menu-overlay">
+        <div class="text-center mb-8">
+            <h1 class="text-5xl font-black tracking-tighter italic text-white leading-none">CYC<span class="text-amber-500">LIST</span></h1>
+            <p id="menu-status" class="text-white/40 font-medium tracking-[0.2em] uppercase text-[9px] mt-2">Mobile Pro Series</p>
+        </div>
+        
+        <div class="bg-white/5 border border-white/10 p-5 rounded-[1.5rem] mb-6 w-full max-w-[340px]">
+            <div class="mb-5">
+                <label class="text-[9px] font-black uppercase tracking-widest text-white/40 mb-3 block text-center">Select Vehicle</label>
+                <div class="flex gap-2" id="veh-selector">
+                    <button class="veh-btn active" data-veh="bicycle">
+                        <i class="fa-solid fa-bicycle text-lg"></i>
+                        Bicycle
+                    </button>
+                    <button class="veh-btn" data-veh="bike">
+                        <i class="fa-solid fa-motorcycle text-lg"></i>
+                        Bike
+                    </button>
+                    <button class="veh-btn" data-veh="car">
+                        <i class="fa-solid fa-car text-lg"></i>
+                        Car
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-5">
+                <label class="text-[9px] font-black uppercase tracking-widest text-white/40 mb-3 block text-center">Skill Level</label>
+                <div class="flex gap-2" id="diff-selector">
+                    <button class="diff-btn active" data-diff="easy">Easy</button>
+                    <button class="diff-btn" data-diff="pro">Pro</button>
+                    <button class="diff-btn" data-diff="legend">Legend</button>
+                </div>
+            </div>
+
+            <div class="mb-5">
+                <label class="text-[9px] font-black uppercase tracking-widest text-amber-500 mb-2 block">Current Region</label>
+                <select id="level-select" class="w-full bg-zinc-900 text-white p-3 rounded-xl outline-none border border-white/10 font-bold appearance-none">
+                    <option value="ikeja">Ikeja (Mainland)</option>
+                    <option value="lagos_island">Lagos Island (Urban)</option>
+                    <option value="ikorodu">Ikorodu (The Bushes)</option>
+                    <option value="volcano" id="opt-volcano" disabled>Lava Peaks (Score 500)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="text-[9px] font-black uppercase tracking-widest text-white/40 mb-2 block">Rider Gear</label>
+                <div class="flex justify-between" id="char-select">
+                    <div data-idx="0" class="char-preview active"><div class="w-3 h-3 rounded-full bg-blue-500"></div></div>
+                    <div data-idx="1" class="char-preview"><div class="w-3 h-3 rounded-full bg-red-500"></div></div>
+                    <div data-idx="2" class="char-preview"><div class="w-3 h-3 rounded-full bg-amber-500"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <button id="start-btn" class="w-full max-w-[340px] py-4 bg-amber-500 text-black font-black rounded-xl text-lg active:scale-95 transition-all mb-6">
+            START RIDE
+        </button>
+        <p class="text-[9px] font-bold text-white/30 uppercase tracking-widest">Global Best: <span id="high-score" class="text-white">0</span></p>
+    </div>
+</div>
+
+<script>
+    /** @type {HTMLCanvasElement} */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const lifeEl = document.getElementById('life-count');
+    const menu = document.getElementById('menu-overlay');
+    const menuStatus = document.getElementById('menu-status');
+    const toast = document.getElementById('unlock-toast');
+    const touchZone = document.getElementById('touch-zone');
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(freq, type, duration, volume = 0.05) {
+        try {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        } catch(e) {}
+    }
+
+    const sfx = {
+        jump: () => playSound(400, 'square', 0.15),
+        crash: () => playSound(120, 'sawtooth', 0.4, 0.1),
+        lifeUp: () => playSound(800, 'sine', 0.3, 0.1)
+    };
+
+    const vehicles = {
+        bicycle: { speedMod: 1, jumpMod: 1, width: 40, height: 45, scale: 0.65 },
+        bike: { speedMod: 1, jumpMod: 1, width: 55, height: 45, scale: 0.75 },
+        car: { speedMod: 1, jumpMod: 1, width: 60, height: 35, scale: 0.8 }
+    };
+
+    const difficulties = {
+        easy: { speed: 6.5, gap: 800, gravity: 0.5, jump: -12.5 },
+        pro: { speed: 9.5, gap: 600, gravity: 0.6, jump: -14.5 },
+        legend: { speed: 14, gap: 1000, gravity: 0.75, jump: -16 }
+    };
+
+    const levels = {
+        ikeja: { skyTop: '#0ea5e9', skyBottom: '#bae6fd', ground: '#166534', obstacle: '#451a03', road: '#334155', type: 'village' },
+        lagos_island: { skyTop: '#1e293b', skyBottom: '#64748b', ground: '#1e293b', obstacle: '#fbbf24', road: '#0f172a', type: 'urban' },
+        ikorodu: { skyTop: '#022c22', skyBottom: '#064e3b', ground: '#022c22', obstacle: '#27272a', road: '#18181b', type: 'forest' },
+        volcano: { skyTop: '#450a0a', skyBottom: '#991b1b', ground: '#450a0a', obstacle: '#000000', road: '#000000', type: 'village' }
+    };
+
+    const characters = [
+        { color: '#3b82f6', skin: '#fecaca', bike: '#2563eb' },
+        { color: '#ef4444', skin: '#d1a3a4', bike: '#dc2626' },
+        { color: '#f59e0b', skin: '#eab308', bike: '#d97706' }
+    ];
+
+    let currentDiff = 'easy';
+    let currentVeh = 'bicycle';
+    let currentLevel = 'ikeja';
+    let selectedCharIdx = 0;
+    let gameActive = false;
+    let score = 0;
+    let lives = 1;
+    let gameSpeed = 7;
+    let frame = 0;
+    let obstacles = [];
+    let backgroundElements = [];
+    let traffic = [];
+    let planes = [];
+    let shakeTime = 0;
+    let invincibilityFrames = 0;
+    let nextObstacleX = 1100;
+    let highScore = localStorage.getItem('andrew_cycle_high_v3') || 0;
+
+    const player = { x: 120, y: 360, width: 40, height: 45, dy: 0, grounded: false, tilt: 0 };
+
+    function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = window.innerWidth > 1000 ? 1000 : window.innerWidth;
+        const h = w * 0.56;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('high-score').innerText = highScore;
+
+    function jump() {
+        if (!gameActive) return;
+        if (player.grounded) {
+            const vMod = vehicles[currentVeh].jumpMod;
+            player.dy = difficulties[currentDiff].jump * vMod;
+            player.grounded = false;
+            sfx.jump();
+        }
+    }
+
+    window.addEventListener('keydown', (e) => { if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) jump(); });
+    touchZone.addEventListener('touchstart', (e) => { e.preventDefault(); jump(); }, { passive: false });
+    touchZone.addEventListener('mousedown', (e) => { if (gameActive) jump(); });
+
+    document.querySelectorAll('.veh-btn').forEach(btn => {
+        btn.onclick = () => {
+            currentVeh = btn.dataset.veh;
+            document.querySelectorAll('.veh-btn').forEach(b => b.classList.toggle('active', b === btn));
+            player.width = vehicles[currentVeh].width;
+        };
+    });
+
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.onclick = () => {
+            currentDiff = btn.dataset.diff;
+            document.querySelectorAll('.diff-btn').forEach(b => b.classList.toggle('active', b === btn));
+        };
+    });
+
+    document.querySelectorAll('.char-preview').forEach(btn => {
+        btn.onclick = () => {
+            selectedCharIdx = parseInt(btn.dataset.idx);
+            document.querySelectorAll('.char-preview').forEach(b => b.classList.toggle('active', b === btn));
+        };
+    });
+
+    document.getElementById('level-select').onchange = (e) => {
+        currentLevel = e.target.value;
+        document.getElementById('level-name').innerText = currentLevel.toUpperCase();
+        resetObjects();
+    };
+
+    document.getElementById('settings-btn').onclick = () => {
+        gameActive = false;
+        menu.classList.remove('hidden');
+        menuStatus.innerText = "PAUSED";
+    };
+
+    document.getElementById('start-btn').onclick = () => {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        gameActive = true;
+        menu.classList.add('hidden');
+        score = 0; lives = 1; scoreEl.innerText = score; lifeEl.innerText = lives;
+        resetObjects();
+        gameSpeed = difficulties[currentDiff].speed * vehicles[currentVeh].speedMod;
+        player.y = 360; player.dy = 0; frame = 0;
+        requestAnimationFrame(update);
+    };
+
+    function resetObjects() {
+        backgroundElements = []; obstacles = []; traffic = []; planes = []; nextObstacleX = 1100;
+    }
+
+    function drawPlane(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        // Plane Body
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 40, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Tail
+        ctx.beginPath();
+        ctx.moveTo(-35, 0);
+        ctx.lineTo(-45, -15);
+        ctx.lineTo(-25, 0);
+        ctx.fill();
+        // Wings
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(5, -25);
+        ctx.lineTo(15, 0);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(5, 20);
+        ctx.lineTo(15, 0);
+        ctx.fill();
+        // Cockpit
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(25, -2, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawWorld() {
+        const lvl = levels[currentLevel]; 
+        const w = canvas.width / (window.devicePixelRatio || 1);
+        const h = canvas.height / (window.devicePixelRatio || 1);
+        const horizon = h * 0.72;
+
+        const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+        sky.addColorStop(0, lvl.skyTop); sky.addColorStop(1, lvl.skyBottom);
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, w, horizon);
+        
+        backgroundElements.forEach((el, i) => {
+            el.x -= gameSpeed * 0.4;
+            ctx.fillStyle = el.type === 'urban' ? '#1e293b' : '#064e3b';
+            ctx.fillRect(el.x, horizon - el.height, el.width, el.height);
+            if (el.x + el.width < -150) backgroundElements.splice(i, 1);
+        });
+
+        ctx.fillStyle = lvl.ground; ctx.fillRect(0, horizon, w, h - horizon);
+        ctx.fillStyle = lvl.road; ctx.fillRect(0, horizon + 20, w, h * 0.15);
+
+        if (lvl.type === 'urban') {
+            traffic.forEach((car, i) => {
+                car.x -= gameSpeed * 1.5;
+                ctx.save();
+                ctx.translate(car.x, horizon + 35);
+                ctx.fillStyle = car.type === 'bus' ? '#fbbf24' : car.color;
+                ctx.fillRect(0, 0, car.type === 'bus' ? 70 : 50, 25);
+                ctx.fillStyle = '#111';
+                ctx.beginPath(); ctx.arc(15, 25, 6, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(car.type === 'bus' ? 55 : 40, 25, 6, 0, Math.PI*2); ctx.fill();
+                ctx.restore();
+                if (car.x < -200) traffic.splice(i, 1);
+            });
+            if (frame % 100 === 0 && Math.random() < 0.5) {
+                traffic.push({ x: w + 100, type: Math.random() > 0.5 ? 'bus' : 'car', color: '#ef4444' });
+            }
+        }
+    }
+
+    function drawRider(x, y, char, fc) {
+        if (invincibilityFrames > 0 && Math.floor(fc / 5) % 2 === 0) return;
+        ctx.save();
+        const scale = vehicles[currentVeh].scale;
+        const bounce = player.grounded ? Math.sin(fc * 0.2) * 1.2 : 0;
+        ctx.translate(x + 20, y + 40 + bounce);
+        ctx.scale(scale, scale);
+        ctx.rotate(player.tilt);
+        
+        const wheelRot = (fc * gameSpeed * 0.1);
+
+        if (currentVeh === 'car') {
+            ctx.fillStyle = char.bike; 
+            ctx.beginPath();
+            ctx.roundRect(-50, -15, 100, 30, 8); 
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(-30, -35, 60, 25, 12); 
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.4)'; 
+            ctx.fillRect(-22, -30, 18, 15);
+            ctx.fillRect(4, -30, 18, 15);
+            
+            ctx.fillStyle = '#111'; 
+            [-35, 35].forEach(o => { 
+                ctx.save(); ctx.translate(o, 15); ctx.rotate(wheelRot); 
+                ctx.beginPath(); ctx.arc(0,0,14,0,Math.PI*2); ctx.fill(); 
+                ctx.fillStyle = '#666'; ctx.beginPath(); ctx.arc(0,0,5,0,Math.PI*2); ctx.fill();
+                ctx.restore(); 
+            });
+        } else if (currentVeh === 'bike') {
+            // Motorcycle
+            ctx.fillStyle = char.bike;
+            ctx.beginPath(); ctx.roundRect(-45, -12, 85, 25, 10); ctx.fill();
+            ctx.fillStyle = '#111';
+            [-30, 30].forEach(o => { ctx.save(); ctx.translate(o, 15); ctx.rotate(wheelRot); ctx.beginPath(); ctx.arc(0,0,12,0,Math.PI*2); ctx.fill(); ctx.restore(); });
+            
+            // Rider and Hands
+            ctx.save(); ctx.translate(-10, -20); ctx.rotate(-0.3);
+            ctx.fillStyle = char.color; ctx.beginPath(); ctx.roundRect(-6, -30, 15, 32, 5); ctx.fill();
+            ctx.fillStyle = char.skin; ctx.beginPath(); ctx.arc(15, -35, 8, 0, Math.PI*2); ctx.fill();
+            
+            // Arms reaching to handlebars
+            ctx.strokeStyle = char.skin; ctx.lineWidth = 4; ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(8, -15); // Shoulder area
+            ctx.lineTo(30, -10); // Handlebar area
+            ctx.stroke();
+            ctx.restore();
+        } else {
+            // Bicycle
+            const bikeColor = char.bike;
+            [-32, 32].forEach(off => {
+                ctx.save(); ctx.translate(off, 15); ctx.rotate(wheelRot);
+                ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();
+                ctx.strokeStyle = '#555'; ctx.lineWidth = 0.5;
+                for(let i=0; i<8; i++) {
+                    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,18); ctx.stroke(); ctx.rotate(Math.PI/4);
+                }
+                ctx.restore();
+            });
+            ctx.strokeStyle = bikeColor; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-32, 15); ctx.lineTo(-12, 15); ctx.lineTo(-32, 15); ctx.lineTo(-18, -15); ctx.lineTo(-12, 15); ctx.lineTo(8, 15); ctx.lineTo(24, -15); ctx.lineTo(-18, -15);
+            ctx.stroke();
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(32, 15); ctx.lineTo(24, -15); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-18, -15); ctx.lineTo(-18, -22); ctx.stroke();
+            ctx.fillStyle = '#000';
+            ctx.beginPath(); ctx.ellipse(-18, -24, 9, 3, 0, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(24, -15); ctx.lineTo(20, -28); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(10, -28); ctx.lineTo(30, -28); ctx.stroke();
+            ctx.save();
+            ctx.translate(-12, 15); ctx.rotate(wheelRot);
+            ctx.strokeStyle = '#444'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+            ctx.fillStyle = '#111'; ctx.fillRect(-4, -12, 8, 3); ctx.fillRect(-4, 9, 8, 3);
+            ctx.restore();
+            
+            // Rider and Hands
+            ctx.save(); ctx.translate(-18, -20); ctx.rotate(-0.4);
+            ctx.fillStyle = char.color; ctx.beginPath(); ctx.roundRect(-6, -34, 18, 38, 6); ctx.fill();
+            
+            // Back Arm/Hand
+            ctx.strokeStyle = char.skin; ctx.lineWidth = 5; ctx.lineCap = 'round';
+            ctx.beginPath(); 
+            ctx.moveTo(8, -28); // Shoulder
+            ctx.lineTo(38, -6); // Handlebar reach
+            ctx.stroke();
+
+            // Head
+            ctx.fillStyle = char.skin; ctx.beginPath(); ctx.arc(16, -42, 9, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
+    function checkCollision(obj) {
+        const pX = player.x + 5; 
+        const pW = player.width - 10;
+        const pH = player.height;
+        return (pX < obj.x + obj.width && pX + pW > obj.x && player.y < obj.y + obj.height && player.y + pH > obj.y);
+    }
+
+    function update() {
+        if (!gameActive && shakeTime <= 0) return;
+        const w = canvas.width / (window.devicePixelRatio || 1);
+        const h = canvas.height / (window.devicePixelRatio || 1);
+        const horizon = h * 0.72;
+
+        ctx.save();
+        if (shakeTime > 0) { ctx.translate(Math.random()*8-4, Math.random()*8-4); shakeTime--; }
+        ctx.clearRect(0, 0, w, h);
+        drawWorld();
+        
+        if (frame % 150 === 0) backgroundElements.push({ x: w + 100, width: 80+Math.random()*100, height: 100+Math.random()*200, type: levels[currentLevel].type });
+        
+        // Ground Obstacles
+        if (obstacles.length < 3) {
+            const gap = difficulties[currentDiff].gap;
+            obstacles.push({ x: nextObstacleX, width: 40, height: 40 + Math.random() * 40, y: horizon });
+            nextObstacleX += gap;
+        }
+
+        // Air Obstacles (Legend Mode Only)
+        if (currentDiff === 'legend' && frame % 180 === 0 && Math.random() > 0.4) {
+            planes.push({ x: w + 100, y: horizon - 80 - Math.random() * 40, width: 80, height: 20 });
+        }
+
+        const grav = difficulties[currentDiff].gravity;
+        player.dy += grav;
+        player.y += player.dy;
+        
+        const groundY = horizon - 40;
+        if (player.y > groundY) { player.y = groundY; player.dy = 0; player.grounded = true; }
+        player.tilt = player.grounded ? 0 : player.dy * 0.02;
+
+        drawRider(player.x, player.y, characters[selectedCharIdx], frame);
+        nextObstacleX -= gameSpeed;
+        if (invincibilityFrames > 0) invincibilityFrames--;
+
+        // Obstacles Update
+        obstacles.forEach((o, i) => {
+            o.x -= gameSpeed;
+            ctx.fillStyle = levels[currentLevel].obstacle;
+            ctx.fillRect(o.x, o.y - o.height, o.width, o.height);
+            
+            if (invincibilityFrames === 0 && checkCollision({x: o.x, y: o.y - o.height, width: o.width, height: o.height})) {
+                handleHit();
+            }
+            if (o.x + o.width < -100) { 
+                obstacles.splice(i, 1); score += 10; scoreUpdate();
+            }
+        });
+
+        // Planes Update
+        planes.forEach((p, i) => {
+            p.x -= gameSpeed * 1.3;
+            drawPlane(p.x + p.width/2, p.y + p.height/2);
+            
+            if (invincibilityFrames === 0 && checkCollision(p)) {
+                handleHit();
+            }
+            if (p.x + p.width < -100) {
+                planes.splice(i, 1); score += 20; scoreUpdate();
+            }
+        });
+
+        ctx.restore(); frame++;
+        if (gameActive || shakeTime > 0) requestAnimationFrame(update);
+    }
+
+    function handleHit() {
+        if (lives > 1) {
+            lives--; lifeEl.innerText = lives; invincibilityFrames = 100; sfx.crash(); shakeTime = 12;
+            obstacles = obstacles.filter(obs => obs.x > player.x + 200);
+            planes = [];
+            nextObstacleX = Math.max(nextObstacleX, player.x + 800);
+        } else { gameOver(); }
+    }
+
+    function scoreUpdate() {
+        scoreEl.innerText = score;
+        if (score > 0 && score % 100 === 0) {
+            lives++; lifeEl.innerText = lives; sfx.lifeUp(); 
+            toast.innerText = "LIFE REWARDED!"; toast.classList.add('show'); setTimeout(()=>toast.classList.remove('show'), 2000); 
+        }
+        if (score >= 500 && document.getElementById('opt-volcano').disabled) {
+            document.getElementById('opt-volcano').disabled = false;
+            toast.innerText = "VOLCANO UNLOCKED!"; toast.classList.add('show');
+        }
+    }
+
+    function gameOver() {
+        gameActive = false; shakeTime = 20; lives = 0; lifeEl.innerText = 0; sfx.crash();
+        if (score > highScore) { 
+            highScore = score; 
+            localStorage.setItem('andrew_cycle_high_v3', highScore); 
+            document.getElementById('high-score').innerText = highScore; 
+        }
+        menu.classList.remove('hidden'); menuStatus.innerText = "GAME OVER";
+    }
+</script>
+</body>
+</html>
